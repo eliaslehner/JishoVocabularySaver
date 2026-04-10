@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jisho Vocab Saver</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <div id="header">
+      <h1>Jisho Vocab Saver</h1>
+      <div id="vocab-count"></div>
+    </div>
+
+    <!-- Not on Jisho page -->
+    <div id="not-jisho" class="hidden">
+      <p>Navigate to a <strong>jisho.org/word/...</strong> page to extract vocabulary.</p>
+      <div id="actions-only">
+        <button id="btn-export-fallback" class="btn btn-secondary">Export JSON</button>
+        <label class="btn btn-secondary btn-file">
+          Import JSON
+          <input type="file" id="btn-import-fallback" accept=".json" class="hidden">
+        </label>
+      </div>
+    </div>
+
+    <!-- Word display -->
+    <div id="word-section" class="hidden">
+      <div id="word-header">
+        <div id="word-display">
+          <span id="word-reading" class="reading"></span>
+          <span id="word-text" class="word-kanji"></span>
+        </div>
+        <div id="word-tags"></div>
+      </div>
+
+      <!-- Meanings with checkboxes -->
+      <div id="meanings-section">
+        <h2>Meanings</h2>
+        <div id="meanings-list"></div>
+        <button id="btn-show-all" class="btn btn-small hidden">Show all meanings</button>
+      </div>
+
+      <!-- Kanji breakdown -->
+      <div id="kanji-section" class="hidden">
+        <h2>Kanji in this word</h2>
+        <div id="kanji-list"></div>
+      </div>
+
+      <!-- Notes -->
+      <div id="notes-section" class="hidden">
+        <h2>Notes</h2>
+        <p id="notes-text"></p>
+      </div>
+
+      <!-- Actions -->
+      <div id="actions">
+        <button id="btn-save" class="btn btn-primary">Save to vocabulary</button>
+        <button id="btn-export" class="btn btn-secondary">Export JSON</button>
+        <label class="btn btn-secondary btn-file">
+          Import
+          <input type="file" id="btn-import" accept=".json" class="hidden">
+        </label>
+      </div>
+      <div id="save-status" class="hidden"></div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

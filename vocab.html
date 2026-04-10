@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vocabulary Viewer</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap');
+    .jp { font-family: 'Noto Sans JP', 'Hiragino Kaku Gothic Pro', sans-serif; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    .card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    #drop-zone.dragover { border-color: #2e7d32; background: #f0fdf4; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-10">
+    <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+      <h1 class="text-lg font-semibold text-green-800">Vocabulary Viewer</h1>
+      <div class="flex items-center gap-3">
+        <span id="count-badge" class="text-sm text-gray-500 hidden"></span>
+        <label class="cursor-pointer text-sm text-green-700 border border-green-700 px-3 py-1.5 rounded hover:bg-green-50 transition">
+          Load JSON
+          <input type="file" id="file-input" accept=".json" class="hidden">
+        </label>
+      </div>
+    </div>
+    <!-- Search & Filter bar -->
+    <div id="toolbar" class="max-w-4xl mx-auto px-4 pb-3 hidden">
+      <div class="flex gap-3 flex-wrap items-center">
+        <input id="search" type="text" placeholder="Search words, readings, definitions..."
+          class="flex-1 min-w-0 border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-green-600">
+        <select id="filter-jlpt" class="border border-gray-300 rounded px-2 py-1.5 text-sm">
+          <option value="">All JLPT</option>
+          <option value="N5">N5</option>
+          <option value="N4">N4</option>
+          <option value="N3">N3</option>
+          <option value="N2">N2</option>
+          <option value="N1">N1</option>
+        </select>
+        <select id="filter-sort" class="border border-gray-300 rounded px-2 py-1.5 text-sm">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="alpha">Alphabetical (reading)</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Drop zone (shown when no data) -->
+  <div id="drop-zone" class="max-w-4xl mx-auto mt-16 mx-4 border-2 border-dashed border-gray-300 rounded-lg p-12 text-center">
+    <p class="text-gray-500 text-lg mb-2">Drop your <code class="bg-gray-100 px-1 rounded">jisho-vocabulary.json</code> here</p>
+    <p class="text-gray-400 text-sm">or use the "Load JSON" button above</p>
+  </div>
+
+  <!-- Word list -->
+  <main id="word-list" class="max-w-4xl mx-auto px-4 py-6 hidden">
+    <div id="cards"></div>
+    <p id="no-results" class="text-center text-gray-400 py-8 hidden">No words match your search.</p>
+  </main>
+
+  <script>
+    let vocabulary = [];
+
+    const fileInput = document.getElementById('file-input');
+    const dropZone = document.getElementById('drop-zone');
+    const wordList = document.getElementById('word-list');
+    const cardsEl = document.getElementById('cards');
+    const searchInput = document.getElementById('search');
+    const filterJlpt = document.getElementById('filter-jlpt');
+    const filterSort = document.getElementById('filter-sort');
+    const toolbar = document.getElementById('toolbar');
+    const countBadge = document.getElementById('count-badge');
+    const noResults = document.getElementById('no-results');
+
+    // File input
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) loadFile(file);
+    });
+
+    // Drag and drop
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('dragover');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file) loadFile(file);
+    });
+
+    // Search & filter
+    searchInput.addEventListener('input', renderCards);
+    filterJlpt.addEventListener('change', renderCards);
+    filterSort.addEventListener('change', renderCards);
+
+    function loadFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (!Array.isArray(data)) throw new Error('Expected array');
+          vocabulary = data;
+          dropZone.classList.add('hidden');
+          wordList.classList.remove('hidden');
+          toolbar.classList.remove('hidden');
+          countBadge.classList.remove('hidden');
+          renderCards();
+        } catch (err) {
+          alert('Invalid JSON file: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function getFiltered() {
+      let words = [...vocabulary];
+
+      // Search
+      const q = searchInput.value.trim().toLowerCase();
+      if (q) {
+        words = words.filter(w =>
+          w.word.toLowerCase().includes(q) ||
+          w.reading.includes(q) ||
+          w.meanings.some(m => m.definition.toLowerCase().includes(q)) ||
+          w.kanji.some(k => k.character.includes(q) || k.meanings.some(km => km.toLowerCase().includes(q)))
+        );
+      }
+
+      // JLPT filter
+      const jlpt = filterJlpt.value;
+      if (jlpt) {
+        words = words.filter(w => w.tags.jlpt === jlpt);
+      }
+
+      // Sort
+      const sort = filterSort.value;
+      if (sort === 'newest') {
+        words.sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
+      } else if (sort === 'oldest') {
+        words.sort((a, b) => new Date(a.savedAt) - new Date(b.savedAt));
+      } else if (sort === 'alpha') {
+        words.sort((a, b) => a.reading.localeCompare(b.reading, 'ja'));
+      }
+
+      return words;
+    }
+
+    function renderCards() {
+      const words = getFiltered();
+      countBadge.textContent = words.length + ' / ' + vocabulary.length + ' words';
+
+      if (words.length === 0) {
+        cardsEl.innerHTML = '';
+        noResults.classList.remove('hidden');
+        return;
+      }
+      noResults.classList.add('hidden');
+
+      cardsEl.innerHTML = words.map(w => {
+        const tags = [];
+        if (w.tags.common) tags.push('<span class="bg-green-100 text-green-800 text-xs px-2 py-0.5 rounded">Common</span>');
+        if (w.tags.jlpt) tags.push('<span class="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">JLPT ' + esc(w.tags.jlpt) + '</span>');
+        if (w.tags.wanikani != null) tags.push('<span class="bg-pink-100 text-pink-800 text-xs px-2 py-0.5 rounded">WK Lv.' + w.tags.wanikani + '</span>');
+
+        const meanings = w.meanings.map(m =>
+          '<div class="py-1 border-b border-gray-100 last:border-0">' +
+            '<span class="text-xs text-gray-400 italic">' + esc(m.partOfSpeech) + '</span> ' +
+            '<span class="text-sm">' + esc(m.definition) + '</span>' +
+            (m.supplemental ? '<span class="text-xs text-gray-400 ml-1">(' + esc(m.supplemental) + ')</span>' : '') +
+          '</div>'
+        ).join('');
+
+        const kanjiCards = w.kanji.map(k => {
+          const readings = [];
+          if (k.kunReadings.length) readings.push('Kun: ' + k.kunReadings.join(', '));
+          if (k.onReadings.length) readings.push('On: ' + k.onReadings.join(', '));
+          const meta = [];
+          if (k.strokes) meta.push(k.strokes + ' strokes');
+          if (k.jlpt) meta.push(k.jlpt);
+          if (k.grade) meta.push('Grade ' + k.grade);
+          return '<div class="flex gap-2 items-start py-1">' +
+            '<span class="jp text-2xl leading-none">' + esc(k.character) + '</span>' +
+            '<div class="text-xs">' +
+              '<div class="font-medium">' + esc(k.meanings.join(', ')) + '</div>' +
+              '<div class="text-gray-500 jp">' + esc(readings.join(' | ')) + '</div>' +
+              (meta.length ? '<div class="text-gray-400">' + esc(meta.join(' / ')) + '</div>' : '') +
+            '</div>' +
+          '</div>';
+        }).join('');
+
+        const date = w.savedAt ? new Date(w.savedAt).toLocaleDateString() : '';
+
+        return '<div class="card bg-white rounded-lg border border-gray-200 p-4 mb-3 transition">' +
+          '<div class="flex items-start justify-between mb-2">' +
+            '<div>' +
+              '<div class="text-xs text-gray-400 jp">' + esc(w.reading) + '</div>' +
+              '<div class="jp text-2xl font-bold leading-tight">' + esc(w.word) + '</div>' +
+            '</div>' +
+            '<div class="flex gap-1.5 flex-wrap justify-end">' + tags.join('') + '</div>' +
+          '</div>' +
+          '<div class="mb-2">' + meanings + '</div>' +
+          (kanjiCards ? '<details class="mt-2"><summary class="text-xs text-gray-400 cursor-pointer hover:text-gray-600">Kanji breakdown</summary><div class="mt-1 pl-2 border-l-2 border-gray-100">' + kanjiCards + '</div></details>' : '') +
+          (w.notes ? '<div class="text-xs text-gray-400 italic mt-2">' + esc(w.notes) + '</div>' : '') +
+          '<div class="text-xs text-gray-300 mt-2 text-right">' + esc(date) + '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    function esc(str) {
+      if (!str) return '';
+      const el = document.createElement('span');
+      el.textContent = str;
+      return el.innerHTML;
+    }
+  </script>
+</body>
+</html>
